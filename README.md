@@ -6,7 +6,7 @@ No auth, no security, no polish. It only has to work.
 
 ## Env vars (set in Vercel)
 - `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
+- `SUPABASE_KEY` (the public publishable key works, the table has open policies) or `SUPABASE_SERVICE_ROLE_KEY`
 - `FORWARD_URL` (optional): each new job is POSTed here as JSON
 
 ## Database

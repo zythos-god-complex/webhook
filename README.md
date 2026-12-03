@@ -62,7 +62,7 @@ Destination URLs are masked in API responses (the part after "?" is hidden), bec
 ### Delivery log
 - `GET  /api/deliveries?destination=&status=failed&job=&limit=` newest first
 - `GET  /api/deliveries?id=<id>` one row with what was sent
-- `POST /api/deliveries?retry=<id>` resend a failed delivery (the original is marked `retried`)
+- `POST /api/deliveries?retry=<id>` resend a failed delivery (the same log row is updated: `retried` on success, `failed` with the new error otherwise)
 - `POST /api/deliveries?retry=all` resend every failed delivery (max 25)
 
 ## Test it

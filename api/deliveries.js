@@ -1,16 +1,20 @@
 const { db, cors } = require('./_db');
-const { sendAndLog } = require('./_deliver');
+const { post } = require('./_deliver');
 
 const LIST_COLS =
   'id,destination_id,job_id,status,http_status,error,created_at,job_title:payload->primary->>title,destinations(title)';
 
-// Resend one failed delivery. If it works, the original row is marked "retried"
-// so it stops counting as a problem.
+// Resend one failed delivery and update that same row (no new row), so the
+// failure count never inflates: "retried" = it got through on a retry,
+// "failed" = still failing, with the newest error.
 async function retryOne(d) {
   const { data: dest } = await db().from('destinations').select('*').eq('id', d.destination_id).single();
   if (!dest) return { sent: false, http_status: null, error: 'destination no longer exists' };
-  const r = await sendAndLog(dest, d.job_id, d.payload);
-  if (r.ok) await db().from('deliveries').update({ status: 'retried' }).eq('id', d.id);
+  const r = await post(dest.url, d.payload);
+  await db()
+    .from('deliveries')
+    .update({ status: r.ok ? 'retried' : 'failed', http_status: r.http_status, error: r.error })
+    .eq('id', d.id);
   return { sent: r.ok, http_status: r.http_status, error: r.error };
 }
 

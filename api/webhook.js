@@ -3,6 +3,9 @@ const { db, cors } = require('./_db');
 // Pull the list of jobs out of whatever shape the webhook sends.
 function extractJobs(body) {
   if (!body) return [];
+  // TheirStack envelope: { id, type: "job.new", payload: { ...job }, version }
+  if (body.payload && Array.isArray(body.payload)) return body.payload;
+  if (body.payload && typeof body.payload === 'object') return [body.payload];
   if (Array.isArray(body)) return body;
   if (Array.isArray(body.data)) return body.data;
   if (Array.isArray(body.jobs)) return body.jobs;

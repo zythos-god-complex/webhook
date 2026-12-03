@@ -30,6 +30,8 @@ Plain form page: `/destinations.html`
 - `DELETE /api/destinations?id=<id>` delete
 - `POST   /api/destinations?id=<id>&test=1` send a sample job to it
 
+Destination URLs are masked in API responses (the part after "?" is hidden), because it can hold a secret key.
+
 `searches` empty or missing = every search. `more_fields` empty or missing = the default set.
 `more_fields: ["*"]` = the whole job, untouched.
 

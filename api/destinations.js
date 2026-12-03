@@ -11,6 +11,18 @@ function validUrl(u) {
   }
 }
 
+// Destination URLs can carry secret keys in the query string, so the API never
+// returns them: only origin and path, with "?..." when something was hidden.
+function mask(d) {
+  if (!d || !d.url) return d;
+  try {
+    const u = new URL(d.url);
+    return { ...d, url: u.origin + u.pathname + (u.search || u.hash ? '?...' : '') };
+  } catch (e) {
+    return { ...d, url: '(hidden)' };
+  }
+}
+
 function clean(body) {
   const out = {};
   if (body.title !== undefined) out.title = String(body.title).trim();
@@ -59,7 +71,7 @@ module.exports = async (req, res) => {
       if (id) q = q.eq('id', id);
       const { data, error } = await q;
       if (error) throw error;
-      return res.status(200).json(id ? data[0] || null : data);
+      return res.status(200).json(id ? mask(data[0]) || null : data.map(mask));
     }
 
     if (req.method === 'POST' && id && test) {
@@ -78,7 +90,7 @@ module.exports = async (req, res) => {
       if (!v.url || !validUrl(v.url)) return res.status(400).json({ error: 'a valid http(s) url is required' });
       const { data, error } = await db().from('destinations').insert(v).select().single();
       if (error) throw error;
-      return res.status(201).json(data);
+      return res.status(201).json(mask(data));
     }
 
     if (req.method === 'PATCH') {
@@ -88,7 +100,7 @@ module.exports = async (req, res) => {
       if (v.title !== undefined && !v.title) return res.status(400).json({ error: 'title cannot be empty' });
       const { data, error } = await db().from('destinations').update(v).eq('id', id).select().single();
       if (error) throw error;
-      return res.status(200).json(data);
+      return res.status(200).json(mask(data));
     }
 
     if (req.method === 'DELETE') {

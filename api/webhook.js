@@ -1,4 +1,5 @@
 const { db, cors } = require('./_db');
+const { deliverNew } = require('./_deliver');
 
 // Pull the list of jobs out of whatever shape the webhook sends.
 function extractJobs(body) {
@@ -41,30 +42,32 @@ module.exports = async (req, res) => {
   cors(res);
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  console.log('WEBHOOK BODY:', JSON.stringify(req.body));
-
+  const body = req.body || {};
   const search = (req.query && req.query.search) || null;
-  const jobs = extractJobs(req.body).filter((j) => j && typeof j === 'object');
+  const isNewEvent = !body.type || body.type === 'job.new';
+  const jobs = extractJobs(body).filter((j) => j && typeof j === 'object');
   const rows = jobs.map((j) => mapJob(j, search));
 
+  let delivered = { sent: 0, failed: 0 };
+
   if (rows.length) {
+    // Which of these jobs have we never seen? Only those go to destinations,
+    // so a retried delivery from TheirStack never double-sends.
+    const { data: existing } = await db().from('jobs').select('id').in('id', rows.map((r) => r.id));
+    const seen = new Set((existing || []).map((r) => r.id));
+    const fresh = rows.filter((r) => !seen.has(r.id));
+
     const { error } = await db().from('jobs').upsert(rows, { onConflict: 'id' });
     if (error) console.error('SUPABASE ERROR:', error);
-  }
 
-  if (process.env.FORWARD_URL && rows.length) {
-    for (const row of rows) {
+    if (!error && isNewEvent && fresh.length) {
       try {
-        await fetch(process.env.FORWARD_URL, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(row),
-        });
+        delivered = await deliverNew(fresh);
       } catch (e) {
-        console.error('FORWARD FAILED:', e.message);
+        console.error('DELIVERY ERROR:', e.message);
       }
     }
   }
 
-  res.status(200).json({ ok: true, saved: rows.length });
+  res.status(200).json({ ok: true, saved: rows.length, delivered });
 };

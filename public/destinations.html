@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Destinations</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; max-width: 900px; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
+  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; font-size: 14px; vertical-align: top; }
+  th { background: #f3f3f3; }
+  label { display: block; margin: 6px 0 2px; font-weight: bold; }
+  input[type=text] { width: 100%; padding: 5px; box-sizing: border-box; }
+  .checks label { display: inline-block; font-weight: normal; margin-right: 12px; }
+  #out { white-space: pre-wrap; background: #f8f8f8; padding: 8px; margin-top: 10px; font-size: 13px; }
+</style>
+</head>
+<body>
+<p><a href="/">Job feed</a></p>
+<h2>Destinations</h2>
+<table>
+  <thead><tr><th>Title</th><th>URL</th><th>Searches</th><th>More fields</th><th>Active</th><th></th></tr></thead>
+  <tbody id="list"></tbody>
+</table>
+
+<h3>New destination</h3>
+<label>Title</label><input type="text" id="title">
+<label>URL (we POST each job here)</label><input type="text" id="url" placeholder="https://...">
+<label>Searches (none ticked = all)</label><div class="checks" id="searches"></div>
+<label>More fields (shown under "more"; title, company, link and salary are always sent)</label>
+<div class="checks" id="fields"></div>
+<label><input type="checkbox" id="whole"> Send the whole job under "more" (ignores the ticks above)</label>
+<p><button id="create">Create</button></p>
+<div id="out"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const show = (x) => { $('out').textContent = typeof x === 'string' ? x : JSON.stringify(x, null, 2); };
+let cat;
+
+async function load() {
+  cat = await (await fetch('/api/destinations?catalog=1')).json();
+  const searches = await (await fetch('/api/searches')).json();
+  $('searches').innerHTML = searches.map(s => `<label><input type="checkbox" class="s" value="${esc(s.search)}"> ${esc(s.search)}</label>`).join('') || '(no searches yet)';
+  $('fields').innerHTML = cat.more.map(f => `<label><input type="checkbox" class="f" value="${f}" ${cat.default_more.includes(f) ? 'checked' : ''}> ${f}</label>`).join('');
+  const list = await (await fetch('/api/destinations')).json();
+  $('list').innerHTML = list.map(d => `<tr>
+    <td>${esc(d.title)}</td><td>${esc(d.url)}</td>
+    <td>${d.searches ? esc(d.searches.join(', ')) : 'all'}</td>
+    <td>${d.more_fields ? esc(d.more_fields.join(', ')) : 'default'}</td>
+    <td>${d.active ? 'yes' : 'paused'}</td>
+    <td>
+      <button onclick="act('test','${d.id}')">Test</button>
+      <button onclick="act('toggle','${d.id}',${d.active})">${d.active ? 'Pause' : 'Resume'}</button>
+      <button onclick="act('del','${d.id}')">Delete</button>
+    </td></tr>`).join('');
+}
+
+async function act(what, id, active) {
+  if (what === 'test') show(await (await fetch(`/api/destinations?id=${id}&test=1`, { method: 'POST' })).json());
+  if (what === 'toggle') { await fetch(`/api/destinations?id=${id}`, { method: 'PATCH', headers: {'content-type':'application/json'}, body: JSON.stringify({ active: !active }) }); load(); }
+  if (what === 'del' && confirm('Delete this destination?')) { await fetch(`/api/destinations?id=${id}`, { method: 'DELETE' }); load(); }
+}
+
+$('create').onclick = async () => {
+  const searches = [...document.querySelectorAll('.s:checked')].map(x => x.value);
+  const more = $('whole').checked ? ['*'] : [...document.querySelectorAll('.f:checked')].map(x => x.value);
+  const r = await fetch('/api/destinations', { method: 'POST', headers: {'content-type':'application/json'},
+    body: JSON.stringify({ title: $('title').value, url: $('url').value, searches, more_fields: more }) });
+  show(await r.json());
+  if (r.ok) { $('title').value = ''; $('url').value = ''; load(); }
+};
+load();
+</script>
+</body>
+</html>

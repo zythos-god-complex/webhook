@@ -1,31 +1,60 @@
 # job-feed
 
 Receives new job postings from a TheirStack webhook, stores them in Supabase,
-shows them on one plain page, and exposes them through a small API.
-No auth, no security, no polish. It only has to work.
+shows them on a plain page, and forwards each new job to any destinations you
+create. No auth, no security, no polish. It only has to work.
 
 ## Env vars (set in Vercel)
 - `SUPABASE_URL`
-- `SUPABASE_KEY` (the public publishable key works, the table has open policies) or `SUPABASE_SERVICE_ROLE_KEY`
-- `FORWARD_URL` (optional): each new job is POSTed here as JSON
+- `SUPABASE_KEY` (the public publishable key works, the tables have open policies) or `SUPABASE_SERVICE_ROLE_KEY`
 
 ## Database
-Run `schema.sql` in Supabase (SQL editor).
+Tables: `jobs`, `destinations`, `deliveries` (see `schema.sql`).
 
-## Webhook URL to paste into TheirStack
-`https://<your-domain>/api/webhook?search=<name-of-your-search>`
+## Inbound: TheirStack webhook
+`POST /api/webhook?search=<name>` — TheirStack sends `{ id, type: "job.new", payload: {job}, version }`.
+Each job is saved once. Only jobs never seen before are sent on to destinations.
 
-Use a different `search=` value per saved search to keep them apart.
-
-## API
+## Reading jobs
 - `GET /api/jobs?search=&since=&limit=` newest first (since = ISO timestamp)
 - `GET /api/searches` distinct search names with counts
-- `POST /api/webhook?search=name`
+- Page: `/`
+
+## Destinations (where jobs get sent)
+Plain form page: `/destinations.html`
+
+- `GET    /api/destinations` list
+- `GET    /api/destinations?catalog=1` fields you can choose from
+- `POST   /api/destinations` create `{ "title", "url", "searches": [..], "more_fields": [..], "active": true }`
+- `PATCH  /api/destinations?id=<id>` edit any of those
+- `DELETE /api/destinations?id=<id>` delete
+- `POST   /api/destinations?id=<id>&test=1` send a sample job to it
+
+`searches` empty or missing = every search. `more_fields` empty or missing = the default set.
+`more_fields: ["*"]` = the whole job, untouched.
+
+### What a destination receives
+```json
+{
+  "id": "998823668",
+  "search": "ca-swe",
+  "destination": "My title",
+  "primary": {
+    "title": "...", "company": "...", "url": "...",
+    "salary": { "text": "...", "min": 150000, "max": 180000, "currency": "USD", "period": "year" }
+  },
+  "more": { "description": "...", "location": "...", "remote": false, "seniority": "senior" }
+}
+```
+`primary` is always sent. `more` holds whichever fields the destination chose.
+
+### Delivery log
+- `GET  /api/deliveries?destination=&status=failed&limit=` newest first
+- `POST /api/deliveries?retry=<delivery id>` resend a failed delivery
 
 ## Test it
 ```
 curl -X POST "https://<your-domain>/api/webhook?search=test" \
   -H "content-type: application/json" \
-  -d '{"id":"test-1","job_title":"Test Engineer","company":"Acme","location":"San Francisco, CA","url":"https://example.com/job/1","date_posted":"2026-12-03"}'
+  -d '{"id":1,"type":"job.new","payload":{"id":123,"job_title":"Test Engineer","company":"Acme","final_url":"https://example.com/job/1"}}'
 ```
-Then open `https://<your-domain>/`.

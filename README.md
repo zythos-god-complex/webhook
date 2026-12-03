@@ -15,13 +15,22 @@ Tables: `jobs`, `destinations`, `deliveries` (see `schema.sql`).
 `POST /api/webhook?search=<name>` — TheirStack sends `{ id, type: "job.new", payload: {job}, version }`.
 Each job is saved once. Only jobs never seen before are sent on to destinations.
 
+## The screens (PC only, plain)
+Open `/`. Sidebar: Overview (is anything wrong?), Jobs, Endpoints (create incoming
+and outgoing), Log (every delivery, retry failed ones). `/destinations.html` redirects to Endpoints.
+
 ## Reading jobs
 - `GET /api/jobs?search=&since=&limit=` newest first (since = ISO timestamp)
+- `GET /api/jobs?light=1` smaller rows for lists; `GET /api/jobs?id=<id>` one job with the full data
 - `GET /api/searches` distinct search names with counts
-- Page: `/`
+- `GET /api/status` health summary used by the Overview screen
+
+## Incoming names
+- `GET /api/sources`, `POST /api/sources {"name":"ca-swe"}`, `DELETE /api/sources?name=ca-swe`
+- The webhook URL for a name is `https://<your-domain>/api/webhook?search=<name>`
 
 ## Destinations (where jobs get sent)
-Plain form page: `/destinations.html`
+Screen: Endpoints, in the sidebar
 
 - `GET    /api/destinations` list
 - `GET    /api/destinations?catalog=1` fields you can choose from
@@ -51,8 +60,10 @@ Destination URLs are masked in API responses (the part after "?" is hidden), bec
 `primary` is always sent. `more` holds whichever fields the destination chose.
 
 ### Delivery log
-- `GET  /api/deliveries?destination=&status=failed&limit=` newest first
-- `POST /api/deliveries?retry=<delivery id>` resend a failed delivery
+- `GET  /api/deliveries?destination=&status=failed&job=&limit=` newest first
+- `GET  /api/deliveries?id=<id>` one row with what was sent
+- `POST /api/deliveries?retry=<id>` resend a failed delivery (the original is marked `retried`)
+- `POST /api/deliveries?retry=all` resend every failed delivery (max 25)
 
 ## Test it
 ```

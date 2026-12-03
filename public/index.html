@@ -1,65 +1,433 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Job Feed</title>
 <style>
-  body { font-family: sans-serif; margin: 20px; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; font-size: 14px; }
-  th { background: #f3f3f3; }
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1c1c1c; --muted: #6b6b66; --line: #e2e1dc;
+    --accent: #2457d6; --ok: #1a7f4b; --warn: #b26a00; --bad: #c0392b;
+    --ok-bg: #e7f5ed; --warn-bg: #fff3dc; --bad-bg: #fdeaea; --idle-bg: #eeeeea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .mono, code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  #side { position: fixed; inset: 0 auto 0 0; width: 200px; background: var(--panel); border-right: 1px solid var(--line); padding: 18px 12px; }
+  #side .brand { font-weight: 600; font-size: 15px; padding: 0 10px 16px; }
+  #side a { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 6px; color: var(--text); margin-bottom: 2px; }
+  #side a:hover { background: var(--bg); text-decoration: none; }
+  #side a.on { background: #e9eefc; color: var(--accent); font-weight: 600; }
+  .badge { background: var(--bad); color: #fff; border-radius: 10px; font-size: 11px; padding: 1px 7px; font-weight: 600; }
+
+  main { margin-left: 200px; padding: 24px 32px 60px; max-width: 1280px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 26px 0 8px; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+
+  .banner { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-radius: 8px; border: 1px solid var(--line); font-size: 15px; }
+  .banner.ok { background: var(--ok-bg); border-color: #bfe3cd; }
+  .banner.idle, .banner.quiet, .banner.nodest { background: var(--warn-bg); border-color: #f0d9a8; }
+  .banner.failed { background: var(--bad-bg); border-color: #f0bdbd; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; background: var(--muted); }
+  .ok .dot { background: var(--ok); } .quiet .dot, .idle .dot, .nodest .dot { background: var(--warn); } .failed .dot { background: var(--bad); }
+
+  table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
+  th { background: #fafaf8; color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: 0; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover td { background: #f3f6fe; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .tablewrap { max-height: 70vh; overflow: auto; border-radius: 8px; }
+  .tablewrap table { border-radius: 0; }
+  .empty { padding: 22px; text-align: center; color: var(--muted); background: var(--panel); border: 1px dashed var(--line); border-radius: 8px; }
+
+  button, .btn { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
+  button:hover { background: var(--bg); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: #1c47b3; }
+  button.danger { color: var(--bad); }
+  button.small { padding: 3px 9px; font-size: 12.5px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], select { font: inherit; padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: #fff; min-width: 0; }
+  input[type=text].full { width: 100%; }
+  label.field { display: block; font-weight: 600; margin: 14px 0 4px; }
+  .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .checks label { font-weight: 400; display: inline-flex; gap: 5px; align-items: center; }
+
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+  .pill.sent, .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.failed { background: var(--bad-bg); color: var(--bad); }
+  .pill.retried, .pill.paused, .pill.job { background: var(--idle-bg); color: var(--muted); }
+  .bad { color: var(--bad); font-weight: 600; }
+
+  #overlay { position: fixed; inset: 0; background: rgba(20,20,20,.25); display: none; }
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: 480px; max-width: 100vw; background: var(--panel); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(0,0,0,.08); padding: 22px 24px; overflow-y: auto; transform: translateX(100%); transition: transform .15s ease-out; }
+  body.open #overlay { display: block; }
+  body.open #panel { transform: none; }
+  #panel h3 { margin: 0 0 4px; font-size: 17px; }
+  .kv { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; margin: 10px 0; }
+  .kv div:nth-child(odd) { color: var(--muted); }
+  .desc { white-space: pre-wrap; max-height: 260px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 13px; }
+  details { margin: 12px 0; } summary { cursor: pointer; font-weight: 600; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow: auto; max-height: 280px; margin: 8px 0; white-space: pre-wrap; word-break: break-word; }
+  .urlbox { display: flex; gap: 8px; align-items: center; }
+  .urlbox code { flex: 1; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .note { background: #eef3ff; border: 1px solid #d3dffa; border-radius: 6px; padding: 10px 12px; margin-top: 10px; font-size: 13px; }
+  #toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 9px 16px; border-radius: 8px; display: none; z-index: 10; }
+  #toast.bad { background: var(--bad); }
 </style>
 </head>
 <body>
-<h2>Job Feed</h2>
-<p>
-  Search: <select id="search"><option value="">All</option></select>
-  <span id="status"></span>
-</p>
-<table>
-  <thead>
-    <tr><th>Received</th><th>Title</th><th>Company</th><th>Location</th><th>Posted</th><th>Search</th></tr>
-  </thead>
-  <tbody id="rows"></tbody>
-</table>
+<aside id="side">
+  <div class="brand">Job Feed</div>
+  <a href="#/overview" data-r="overview">Overview</a>
+  <a href="#/jobs" data-r="jobs">Jobs</a>
+  <a href="#/endpoints" data-r="endpoints">Endpoints</a>
+  <a href="#/log" data-r="log">Log <span id="badge" class="badge" style="display:none"></span></a>
+</aside>
+<main id="main"></main>
+<div id="overlay"></div>
+<aside id="panel"></aside>
+<div id="toast"></div>
+
 <script>
-const sel = document.getElementById('search');
-const rows = document.getElementById('rows');
-const status = document.getElementById('status');
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const main = $('#main');
 
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function api(path, opts) {
+  const r = await fetch('/api/' + path, opts);
+  let j = null;
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error((j && j.error) || 'HTTP ' + r.status);
+  return j;
+}
+const send = (method, path, body) =>
+  api(path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+
+function ago(iso) {
+  if (!iso) return 'never';
+  const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  return Math.floor(s / 86400) + ' d ago';
+}
+const clock = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+let toastTimer;
+function toast(msg, bad) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.className = bad ? 'bad' : '';
+  t.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.style.display = 'none'), 3500);
+}
+function openPanel(html) { $('#panel').innerHTML = html; document.body.classList.add('open'); $('#panel').scrollTop = 0; }
+function closePanel() { document.body.classList.remove('open'); }
+$('#overlay').onclick = closePanel;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePanel(); });
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied'); }
+  catch (e) { toast('Copy failed: select the text and copy it', true); }
+}
+window.copy = copy;
+
+function setBadge(s) {
+  const b = $('#badge');
+  b.style.display = s.failed_total ? 'inline' : 'none';
+  b.textContent = s.failed_total;
 }
 
-async function loadSearches() {
-  const current = sel.value;
-  const list = await (await fetch('/api/searches')).json();
-  sel.innerHTML = '<option value="">All</option>' +
-    list.map(s => `<option value="${esc(s.search)}">${esc(s.search)} (${s.count})</option>`).join('');
-  sel.value = current;
+const BANNER = {
+  ok: (s) => `All good · last job ${ago(s.last_job_at)}`,
+  idle: () => 'No jobs received yet · create an incoming endpoint and paste it into TheirStack',
+  quiet: (s) => `No jobs in 24 hours · last job ${ago(s.last_job_at)}`,
+  nodest: () => 'No active destination · jobs are saved but not sent anywhere',
+  failed: (s) => `${s.failed_total} deliver${s.failed_total === 1 ? 'y' : 'ies'} failed`,
+};
+const incomingUrl = (name) => location.origin + '/api/webhook?search=' + encodeURIComponent(name);
+
+/* ---------------- Overview ---------------- */
+async function overview() {
+  main.innerHTML = '<h1>Overview</h1><div class="muted">Loading…</div>';
+  const s = await api('status');
+  setBadge(s);
+  const inc = s.incoming.length
+    ? s.incoming.map((i) => `<tr class="click" onclick="location.hash='#/jobs/${encodeURIComponent(i.name)}'"><td>${esc(i.name)}</td><td class="num">${i.count_24h}</td><td class="num">${i.total}</td></tr>`).join('')
+    : '';
+  const out = s.outgoing.length
+    ? s.outgoing.map((o) => `<tr><td>${esc(o.title)} ${o.active ? '' : '<span class="pill paused">paused</span>'}</td><td class="num">${o.sent_24h}</td><td class="num ${o.failed_24h ? 'bad' : ''}">${o.failed_24h}</td></tr>`).join('')
+    : '';
+  const act = s.activity.map((a) => {
+    const label = a.kind === 'job' ? 'Job received' : a.kind === 'failed' ? 'Failed to send' : 'Sent';
+    const detail = a.kind === 'job' ? `${esc(a.text)} <span class="muted">· ${esc(a.extra)}</span>` : `${esc(a.text)} <span class="muted">→ ${esc(a.extra)}${a.http_status ? ' · ' + a.http_status : ''}</span>`;
+    return `<tr><td class="muted" style="white-space:nowrap">${clock(a.t)}</td><td><span class="pill ${a.kind === 'job' ? 'job' : a.kind === 'failed' ? 'failed' : 'sent'}">${label}</span></td><td>${detail}</td></tr>`;
+  }).join('');
+
+  main.innerHTML = `
+    <h1>Overview</h1>
+    <div class="banner ${s.state}">
+      <div><span class="dot"></span>${esc(BANNER[s.state](s))}</div>
+      ${s.failed_total ? '<div class="row"><a href="#/log">See log</a><button id="retryAll" class="primary">Retry all</button></div>' : ''}
+    </div>
+    <div class="cols">
+      <div>
+        <h2>Incoming (last 24 h)</h2>
+        ${inc ? `<table><thead><tr><th>Search</th><th class="num">24 h</th><th class="num">Total</th></tr></thead><tbody>${inc}</tbody></table>`
+              : '<div class="empty">No incoming endpoints yet.<br><a href="#/endpoints">Create one</a></div>'}
+      </div>
+      <div>
+        <h2>Outgoing (last 24 h)</h2>
+        ${out ? `<table><thead><tr><th>Destination</th><th class="num">Sent</th><th class="num">Failed</th></tr></thead><tbody>${out}</tbody></table>`
+              : '<div class="empty">No destinations yet.<br><a href="#/endpoints">Create one to start sending jobs</a></div>'}
+      </div>
+    </div>
+    <h2>Recent activity</h2>
+    ${act ? `<table><tbody>${act}</tbody></table>` : '<div class="empty">Nothing yet. Activity shows up here when the first job arrives.</div>'}`;
+  const b = $('#retryAll');
+  if (b) b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Retrying…';
+    try { const r = await send('POST', 'deliveries?retry=all'); toast(`${r.sent} sent, ${r.failed} still failing`, r.failed > 0); }
+    catch (e) { toast(e.message, true); }
+    overview();
+  };
 }
 
-async function loadJobs() {
-  const q = sel.value ? '?search=' + encodeURIComponent(sel.value) : '';
-  const jobs = await (await fetch('/api/jobs' + q)).json();
-  rows.innerHTML = jobs.map(j => `<tr>
-    <td>${esc(new Date(j.received_at).toLocaleString())}</td>
-    <td>${j.url ? `<a href="${esc(j.url)}" target="_blank">${esc(j.title || j.url)}</a>` : esc(j.title)}</td>
-    <td>${esc(j.company)}</td>
-    <td>${esc(j.location)}</td>
-    <td>${esc(j.date_posted)}</td>
-    <td>${esc(j.search)}</td>
-  </tr>`).join('');
-  status.textContent = jobs.length + ' jobs, updated ' + new Date().toLocaleTimeString();
+/* ---------------- Jobs ---------------- */
+async function jobs(pre) {
+  main.innerHTML = '<h1>Jobs</h1><div class="muted">Loading…</div>';
+  const [list, s] = await Promise.all([api('jobs?light=1&limit=300'), api('status')]);
+  setBadge(s);
+  const names = s.incoming.map((i) => i.name);
+  main.innerHTML = `
+    <h1>Jobs</h1>
+    <div class="row" style="margin-bottom:12px">
+      <select id="fs"><option value="">All searches</option>${names.map((n) => `<option ${n === pre ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <input type="text" id="fq" placeholder="Search title or company" style="width:280px">
+      <span id="fc" class="muted"></span>
+    </div>
+    <div id="jl"></div>`;
+  function draw() {
+    const sv = $('#fs').value, q = $('#fq').value.trim().toLowerCase();
+    const rows = list.filter((j) => (!sv || j.search === sv) && (!q || (j.title || '').toLowerCase().includes(q) || (j.company || '').toLowerCase().includes(q)));
+    $('#fc').textContent = `${rows.length} job${rows.length === 1 ? '' : 's'}`;
+    $('#jl').innerHTML = rows.length
+      ? `<div class="tablewrap"><table><thead><tr><th>Received</th><th>Title</th><th>Company</th><th>Salary</th><th>Search</th></tr></thead><tbody>${rows.map((j) =>
+          `<tr class="click" data-id="${esc(j.id)}"><td class="muted" style="white-space:nowrap">${clock(j.received_at)}</td><td>${esc(j.title || '(untitled)')}</td><td>${esc(j.company)}</td><td>${esc(j.salary || '—')}</td><td>${esc(j.search)}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">${list.length ? 'No jobs match these filters.' : 'No jobs yet. They appear here as TheirStack sends them.'}</div>`;
+    document.querySelectorAll('#jl tr.click').forEach((tr) => (tr.onclick = () => jobPanel(tr.dataset.id)));
+  }
+  $('#fs').onchange = draw; $('#fq').oninput = draw; draw();
 }
 
-async function refresh() {
-  try { await loadSearches(); await loadJobs(); } catch (e) { status.textContent = 'error: ' + e.message; }
+async function jobPanel(id) {
+  openPanel('<div class="muted">Loading…</div>');
+  try {
+    const [rows, dels] = await Promise.all([api('jobs?id=' + encodeURIComponent(id)), api('deliveries?job=' + encodeURIComponent(id))]);
+    const j = rows[0]; if (!j) throw new Error('job not found');
+    const r = j.raw || {};
+    const co = r.company_object || {};
+    const salary = r.salary_string || (r.min_annual_salary_usd ? `$${r.min_annual_salary_usd} - $${r.max_annual_salary_usd}` : '—');
+    const more = [
+      ['Location', r.location], ['Remote', r.remote], ['Hybrid', r.hybrid], ['Seniority', r.seniority],
+      ['Type', (r.employment_statuses || []).join(', ')], ['Posted', r.date_posted], ['Company size', co.employee_count_range],
+      ['Industry', co.industry], ['Found on', r.source_url],
+    ].filter((x) => x[1] !== undefined && x[1] !== null && x[1] !== '');
+    openPanel(`
+      <div class="row"><h3 class="grow">${esc(j.title || '(untitled)')}</h3><button class="small" onclick="closePanel()">Close</button></div>
+      <div class="muted">${esc(j.company)} · received ${clock(j.received_at)}</div>
+      <div class="kv">
+        <div>Company</div><div>${esc(j.company || '—')}</div>
+        <div>Link</div><div>${j.url ? `<a href="${esc(j.url)}" target="_blank" rel="noopener">${esc(j.url)}</a>` : '—'}</div>
+        <div>Salary</div><div>${esc(salary)}</div>
+        <div>Search</div><div>${esc(j.search || '—')}</div>
+      </div>
+      <details><summary>More</summary>
+        <div class="kv">${more.map((m) => `<div>${esc(m[0])}</div><div>${esc(String(m[1]))}</div>`).join('')}</div>
+        ${r.description ? `<div class="desc">${esc(r.description)}</div>` : '<div class="muted">No description.</div>'}
+      </details>
+      <h2>Sent to</h2>
+      ${dels.length ? `<table><tbody>${dels.map((d) => `<tr><td>${esc((d.destinations && d.destinations.title) || '(deleted)')}</td><td><span class="pill ${d.status}">${d.status}</span></td><td class="muted">${clock(d.created_at)}</td></tr>`).join('')}</tbody></table>` : '<div class="muted">Not sent to any destination.</div>'}`);
+  } catch (e) { openPanel(`<div class="bad">${esc(e.message)}</div>`); }
 }
-sel.addEventListener('change', loadJobs);
-refresh();
-setInterval(refresh, 60000);
+window.closePanel = closePanel;
+
+/* ---------------- Endpoints ---------------- */
+async function endpoints() {
+  main.innerHTML = '<h1>Endpoints</h1><div class="muted">Loading…</div>';
+  const [s, dests] = await Promise.all([api('status'), api('destinations')]);
+  setBadge(s);
+  const inc = s.incoming.map((i) => `<tr>
+      <td>${esc(i.name)}</td>
+      <td><div class="urlbox"><code>${esc(incomingUrl(i.name))}</code><button class="small" onclick="copy(${esc(JSON.stringify(incomingUrl(i.name)))})">Copy</button></div></td>
+      <td class="num">${i.total}</td>
+      <td class="num">${i.saved && !i.total ? `<button class="small danger" data-del-src="${esc(i.name)}">Delete</button>` : ''}</td></tr>`).join('');
+  const out = dests.map((d) => `<tr>
+      <td>${esc(d.title)} ${d.active ? '' : '<span class="pill paused">paused</span>'}</td>
+      <td class="mono" style="word-break:break-all">${esc(d.url)}</td>
+      <td>${d.searches ? esc(d.searches.join(', ')) : '<span class="muted">all</span>'}</td>
+      <td>${!d.more_fields ? '<span class="muted">default</span>' : d.more_fields.includes('*') ? 'whole job' : d.more_fields.length + ' fields'}</td>
+      <td style="white-space:nowrap">
+        <button class="small" data-act="test" data-id="${d.id}">Test</button>
+        <button class="small" data-act="edit" data-id="${d.id}">Edit</button>
+        <button class="small" data-act="toggle" data-id="${d.id}">${d.active ? 'Pause' : 'Resume'}</button>
+        <button class="small danger" data-act="del" data-id="${d.id}">Delete</button>
+      </td></tr>`).join('');
+
+  main.innerHTML = `
+    <h1>Endpoints</h1>
+    <div class="row"><h2 class="grow" style="margin-top:0">Incoming · where jobs arrive</h2></div>
+    ${inc ? `<table><thead><tr><th>Name</th><th>Webhook URL</th><th class="num">Jobs</th><th></th></tr></thead><tbody>${inc}</tbody></table>`
+          : '<div class="empty">No incoming endpoints yet. Create one below.</div>'}
+    <div class="row" style="margin-top:12px">
+      <input type="text" id="newname" placeholder="Name, for example ca-swe" style="width:260px">
+      <button class="primary" id="newsrc">Create incoming endpoint</button>
+    </div>
+    <div class="note">In TheirStack, open your saved search, add a webhook, and paste its URL from above. Use one name per search so jobs stay separate.</div>
+
+    <div class="row" style="margin-top:34px"><h2 class="grow" style="margin:0">Outgoing · where jobs are sent</h2><button class="primary" id="newdest">New destination</button></div>
+    <div style="height:8px"></div>
+    ${out ? `<table><thead><tr><th>Title</th><th>URL</th><th>Searches</th><th>More fields</th><th></th></tr></thead><tbody>${out}</tbody></table>`
+          : '<div class="empty">No destinations yet. Create one to start sending jobs.</div>'}`;
+
+  $('#newsrc').onclick = async () => {
+    const name = $('#newname').value;
+    try { const r = await send('POST', 'sources', { name }); toast(`Created "${r.name}". Copy its URL into TheirStack.`); endpoints(); }
+    catch (e) { toast(e.message, true); }
+  };
+  document.querySelectorAll('[data-del-src]').forEach((b) => (b.onclick = async () => {
+    if (!confirm(`Delete incoming name "${b.dataset.delSrc}"?`)) return;
+    try { await send('DELETE', 'sources?name=' + encodeURIComponent(b.dataset.delSrc)); endpoints(); } catch (e) { toast(e.message, true); }
+  }));
+  $('#newdest').onclick = () => destForm(null, s.incoming.map((i) => i.name));
+  document.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => {
+    const d = dests.find((x) => x.id === b.dataset.id), a = b.dataset.act;
+    try {
+      if (a === 'test') {
+        b.disabled = true;
+        const r = await send('POST', `destinations?id=${d.id}&test=1`);
+        toast(r.sent ? `Test sent · HTTP ${r.http_status}` : `Test failed · ${r.error || 'HTTP ' + r.http_status}`, !r.sent);
+        b.disabled = false;
+      }
+      if (a === 'edit') destForm(d, s.incoming.map((i) => i.name));
+      if (a === 'toggle') { await send('PATCH', 'destinations?id=' + d.id, { active: !d.active }); endpoints(); }
+      if (a === 'del' && confirm(`Delete "${d.title}"? Its delivery log is deleted too.`)) { await send('DELETE', 'destinations?id=' + d.id); endpoints(); }
+    } catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
+}
+
+async function destForm(d, names) {
+  const cat = await api('destinations?catalog=1');
+  const picked = d && d.more_fields ? d.more_fields : cat.default_more;
+  const whole = picked.includes('*');
+  openPanel(`
+    <div class="row"><h3 class="grow">${d ? 'Edit destination' : 'New destination'}</h3><button class="small" onclick="closePanel()">Close</button></div>
+    <label class="field">Title</label>
+    <input type="text" class="full" id="f_title" value="${esc(d ? d.title : '')}" placeholder="For example Tejaswi">
+    <label class="field">URL <span class="hint">${d ? '· leave blank to keep the current one' : '· each job is POSTed here as JSON'}</span></label>
+    <input type="text" class="full mono" id="f_url" placeholder="${d ? esc(d.url) : 'https://…'}">
+    <label class="field">Listen to <span class="hint">· none ticked means every search</span></label>
+    <div class="checks" id="f_searches">${names.length ? names.map((n) => `<label><input type="checkbox" value="${esc(n)}" ${d && d.searches && d.searches.includes(n) ? 'checked' : ''}> ${esc(n)}</label>`).join('') : '<span class="muted">No incoming endpoints yet</span>'}</div>
+    <label class="field">Fields to send <span class="hint">· title, company, link and salary are always sent</span></label>
+    <label style="font-weight:400"><input type="checkbox" id="f_whole" ${whole ? 'checked' : ''}> Send the whole job under “more”</label>
+    <div class="checks" id="f_fields" style="margin-top:6px">${cat.more.map((f) => `<label><input type="checkbox" value="${f}" ${picked.includes(f) ? 'checked' : ''}> ${f}</label>`).join('')}</div>
+    <label class="field"><input type="checkbox" id="f_active" ${!d || d.active ? 'checked' : ''}> Active</label>
+    <div class="row" style="margin-top:20px"><button class="primary" id="f_save">${d ? 'Save changes' : 'Create destination'}</button><button onclick="closePanel()">Cancel</button></div>`);
+  const sync = () => document.querySelectorAll('#f_fields input').forEach((c) => (c.disabled = $('#f_whole').checked));
+  $('#f_whole').onchange = sync; sync();
+  $('#f_save').onclick = async () => {
+    const body = {
+      title: $('#f_title').value,
+      searches: [...document.querySelectorAll('#f_searches input:checked')].map((c) => c.value),
+      more_fields: $('#f_whole').checked ? ['*'] : [...document.querySelectorAll('#f_fields input:checked')].map((c) => c.value),
+      active: $('#f_active').checked,
+    };
+    const url = $('#f_url').value.trim();
+    if (url || !d) body.url = url;
+    try {
+      if (d) await send('PATCH', 'destinations?id=' + d.id, body); else await send('POST', 'destinations', body);
+      closePanel(); toast(d ? 'Saved' : 'Destination created. Use Test to check it.'); endpoints();
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+/* ---------------- Log ---------------- */
+let failedOnly = false;
+async function log() {
+  main.innerHTML = '<h1>Log</h1><div class="muted">Loading…</div>';
+  const [rows, s] = await Promise.all([api('deliveries?limit=200' + (failedOnly ? '&status=failed' : '')), api('status')]);
+  setBadge(s);
+  main.innerHTML = `
+    <h1>Log</h1>
+    <div class="row" style="margin-bottom:12px">
+      <label><input type="checkbox" id="fo" ${failedOnly ? 'checked' : ''}> Failed only</label>
+      <span class="grow"></span>
+      ${s.failed_total ? `<button class="primary" id="retryAll">Retry all failed (${s.failed_total})</button>` : ''}
+    </div>
+    ${rows.length ? `<div class="tablewrap"><table><thead><tr><th>Time</th><th>Destination</th><th>Job</th><th>Status</th><th class="num">HTTP</th></tr></thead><tbody>${rows.map((d) => `
+      <tr class="click" data-id="${d.id}"><td class="muted" style="white-space:nowrap">${clock(d.created_at)}</td><td>${esc((d.destinations && d.destinations.title) || '(deleted)')}</td><td>${esc(d.job_title || 'job ' + d.job_id)}</td><td><span class="pill ${d.status}">${d.status}</span></td><td class="num">${d.http_status || '—'}</td></tr>
+      <tr id="x${d.id}" style="display:none"><td colspan="5"></td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">${failedOnly ? 'No failed deliveries.' : 'No deliveries yet. They are logged here as jobs are sent.'}</div>`}`;
+  $('#fo').onchange = (e) => { failedOnly = e.target.checked; log(); };
+  const ra = $('#retryAll');
+  if (ra) ra.onclick = async () => {
+    ra.disabled = true; ra.textContent = 'Retrying…';
+    try { const r = await send('POST', 'deliveries?retry=all'); toast(`${r.sent} sent, ${r.failed} still failing`, r.failed > 0); } catch (e) { toast(e.message, true); }
+    log();
+  };
+  document.querySelectorAll('tr.click').forEach((tr) => (tr.onclick = async () => {
+    const x = $('#x' + tr.dataset.id);
+    if (x.style.display !== 'none') { x.style.display = 'none'; return; }
+    x.style.display = ''; x.firstElementChild.innerHTML = '<span class="muted">Loading…</span>';
+    try {
+      const d = await api('deliveries?id=' + tr.dataset.id);
+      x.firstElementChild.innerHTML = `
+        ${d.error ? `<div class="bad">Error: ${esc(d.error)}</div>` : ''}
+        ${d.status === 'failed' ? `<button class="small primary" id="r${d.id}" style="margin:6px 0">Retry</button>` : ''}
+        <details><summary>What was sent</summary><pre>${esc(JSON.stringify(d.payload, null, 2))}</pre></details>`;
+      const rb = $('#r' + d.id);
+      if (rb) rb.onclick = async () => {
+        rb.disabled = true;
+        try { const r = await send('POST', 'deliveries?retry=' + d.id); toast(r.sent ? 'Sent' : 'Still failing: ' + (r.error || 'HTTP ' + r.http_status), !r.sent); } catch (e) { toast(e.message, true); }
+        log();
+      };
+    } catch (e) { x.firstElementChild.innerHTML = `<span class="bad">${esc(e.message)}</span>`; }
+  }));
+}
+
+/* ---------------- Routing ---------------- */
+const screens = { overview, jobs, endpoints, log };
+function route() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  const name = screens[parts[0]] ? parts[0] : 'overview';
+  document.querySelectorAll('#side a').forEach((a) => a.classList.toggle('on', a.dataset.r === name));
+  closePanel();
+  Promise.resolve(screens[name](parts[1] ? decodeURIComponent(parts[1]) : undefined)).catch((e) => {
+    main.innerHTML = `<h1>${esc(name)}</h1><div class="banner failed"><div><span class="dot"></span>Could not load: ${esc(e.message)}</div><button onclick="route()">Try again</button></div>`;
+  });
+}
+window.route = route;
+window.addEventListener('hashchange', route);
+route();
+
+// Keep the Overview and the red badge fresh while the tab is open.
+setInterval(() => {
+  if (document.hidden) return;
+  if ((location.hash || '#/overview').startsWith('#/overview') && !document.body.classList.contains('open')) route();
+  else api('status').then(setBadge).catch(() => {});
+}, 60000);
 </script>
 </body>
 </html>

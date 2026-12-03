@@ -1,0 +1,65 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Feed</title>
+<style>
+  body { font-family: sans-serif; margin: 20px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; font-size: 14px; }
+  th { background: #f3f3f3; }
+</style>
+</head>
+<body>
+<h2>Job Feed</h2>
+<p>
+  Search: <select id="search"><option value="">All</option></select>
+  <span id="status"></span>
+</p>
+<table>
+  <thead>
+    <tr><th>Received</th><th>Title</th><th>Company</th><th>Location</th><th>Posted</th><th>Search</th></tr>
+  </thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+const sel = document.getElementById('search');
+const rows = document.getElementById('rows');
+const status = document.getElementById('status');
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+async function loadSearches() {
+  const current = sel.value;
+  const list = await (await fetch('/api/searches')).json();
+  sel.innerHTML = '<option value="">All</option>' +
+    list.map(s => `<option value="${esc(s.search)}">${esc(s.search)} (${s.count})</option>`).join('');
+  sel.value = current;
+}
+
+async function loadJobs() {
+  const q = sel.value ? '?search=' + encodeURIComponent(sel.value) : '';
+  const jobs = await (await fetch('/api/jobs' + q)).json();
+  rows.innerHTML = jobs.map(j => `<tr>
+    <td>${esc(new Date(j.received_at).toLocaleString())}</td>
+    <td>${j.url ? `<a href="${esc(j.url)}" target="_blank">${esc(j.title || j.url)}</a>` : esc(j.title)}</td>
+    <td>${esc(j.company)}</td>
+    <td>${esc(j.location)}</td>
+    <td>${esc(j.date_posted)}</td>
+    <td>${esc(j.search)}</td>
+  </tr>`).join('');
+  status.textContent = jobs.length + ' jobs, updated ' + new Date().toLocaleTimeString();
+}
+
+async function refresh() {
+  try { await loadSearches(); await loadJobs(); } catch (e) { status.textContent = 'error: ' + e.message; }
+}
+sel.addEventListener('change', loadJobs);
+refresh();
+setInterval(refresh, 60000);
+</script>
+</body>
+</html>
